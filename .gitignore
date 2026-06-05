@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.db
+*.pyo
+.env
+pa_debug.html
+deploy.py
+tunnel_server.py

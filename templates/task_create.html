@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% block title %}创建研究任务{% endblock %}
+{% block content %}
+<h1 style="font-size:24px;margin-bottom:24px;">🔍 创建研究任务</h1>
+
+{% if error %}
+<div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-header">输入分析标的</div>
+    <form method="POST">
+        <div class="form-group">
+            <label>股票代码</label>
+            <input type="text" name="stock_code" class="form-control"
+                   placeholder="如: 600519 (贵州茅台)、000858 (五粮液)、300750 (宁德时代)"
+                   style="max-width:400px;font-size:16px;" required autofocus>
+            <div style="font-size:12px;color:var(--gray);margin-top:6px;">
+                支持A股主流代码：600519 贵州茅台 | 000858 五粮液 | 000333 美的集团 |
+                600036 招商银行 | 300750 宁德时代 | 002594 比亚迪 | 600276 恒瑞医药 |
+                000725 京东方A | 300059 东方财富 | 更多代码持续接入...
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg" style="margin-top:8px;">⚡ 开始分析</button>
+    </form>
+</div>
+
+<div class="card" style="opacity:0.6;">
+    <div class="card-header">系统将自动完成</div>
+    <div class="grid grid-3" style="gap:16px;">
+        <div style="text-align:center;padding:16px;">
+            <div style="font-size:28px;">📊</div>
+            <div style="font-size:14px;font-weight:600;color:var(--white);">五大维度评分</div>
+            <div style="font-size:12px;color:var(--gray);">盈利/偿债/营运/成长/估值</div>
+        </div>
+        <div style="text-align:center;padding:16px;">
+            <div style="font-size:28px;">⚠️</div>
+            <div style="font-size:14px;font-weight:600;color:var(--white);">异常风险检测</div>
+            <div style="font-size:12px;color:var(--gray);">6类异常规则 + ST概率</div>
+        </div>
+        <div style="text-align:center;padding:16px;">
+            <div style="font-size:28px;">📈</div>
+            <div style="font-size:14px;font-weight:600;color:var(--white);">估值与对标</div>
+            <div style="font-size:12px;color:var(--gray);">多模型估值 + 同业推荐</div>
+        </div>
+    </div>
+</div>
+{% endblock %}

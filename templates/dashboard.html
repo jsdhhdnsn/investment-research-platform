@@ -1,0 +1,80 @@
+{% extends "base.html" %}{% block title %}首页驾驶舱 - 投研平台{% endblock %}
+{% block content %}
+<h1 style="font-size:24px;margin-bottom:24px;">首页驾驶舱</h1>
+
+<!-- 统计卡片 -->
+<div class="grid grid-3" style="margin-bottom:24px;">
+    <div class="stat-card">
+        <div class="number" style="color:var(--blue);">{{ stats.my_tasks }}</div>
+        <div class="label">我的研究任务</div>
+    </div>
+    <div class="stat-card">
+        <div class="number" style="color:var(--green);">{{ stats.total_tasks }}</div>
+        <div class="label">团队总任务数</div>
+    </div>
+    <div class="stat-card">
+        <div class="number" style="color:var(--orange);">{{ stats.pending_review }}</div>
+        <div class="label">待审核研报</div>
+    </div>
+</div>
+
+<!-- 功能入口 -->
+<div class="grid grid-3" style="margin-bottom:24px;">
+    <a href="{{ url_for('task_create') }}" style="text-decoration:none;">
+        <div class="card" style="text-align:center;cursor:pointer;">
+            <div style="font-size:40px;margin-bottom:8px;">🔍</div>
+            <div style="font-size:16px;font-weight:700;color:var(--white);">创建研究任务</div>
+            <div style="font-size:12px;color:var(--gray);margin-top:4px;">输入股票代码，自动诊断分析</div>
+        </div>
+    </a>
+    <a href="{{ url_for('knowledge') }}" style="text-decoration:none;">
+        <div class="card" style="text-align:center;cursor:pointer;">
+            <div style="font-size:40px;margin-bottom:8px;">📚</div>
+            <div style="font-size:16px;font-weight:700;color:var(--white);">投研知识库</div>
+            <div style="font-size:12px;color:var(--gray);margin-top:4px;">检索历史研报与结论回溯</div>
+        </div>
+    </a>
+    <div class="card" style="text-align:center;opacity:0.5;">
+        <div style="font-size:40px;margin-bottom:8px;">📈</div>
+        <div style="font-size:16px;font-weight:700;color:var(--white);">团队研究热力图</div>
+        <div style="font-size:12px;color:var(--gray);margin-top:4px;">Phase 2 即将上线</div>
+    </div>
+</div>
+
+<!-- 我的任务 -->
+<div class="card">
+    <div class="card-header">📋 我的研究任务</div>
+    {% if tasks %}
+    <table class="table">
+        <thead>
+            <tr><th>股票代码</th><th>公司名称</th><th>状态</th><th>创建时间</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+            {% for task in tasks %}
+            <tr>
+                <td style="font-weight:700;color:var(--cyan);">{{ task.stock_code }}</td>
+                <td>{{ task.stock_name }}</td>
+                <td>
+                    {% set status_map = {'pending':'待分析','analyzed':'已分析','reviewing':'审核中','revised':'已修订','published':'已定稿'} %}
+                    {% set tag_class = {'pending':'tag-gray','analyzed':'tag-blue','reviewing':'tag-orange','revised':'tag-blue','published':'tag-green'} %}
+                    <span class="tag {{ tag_class.get(task.status,'tag-gray') }}">{{ status_map.get(task.status, task.status) }}</span>
+                </td>
+                <td style="color:var(--gray);">{{ task.created_at[:10] }}</td>
+                <td>
+                    <a href="{{ url_for('task_detail', task_id=task.id) }}" class="btn btn-primary btn-sm">查看详情</a>
+                    {% if task.report_content %}
+                    <a href="{{ url_for('view_report', task_id=task.id) }}" class="btn btn-outline btn-sm">查看研报</a>
+                    {% endif %}
+                    <form method="POST" action="{{ url_for('delete_task', task_id=task.id) }}" style="display:inline;" onsubmit="return confirm('确定删除 {{ task.stock_name }} 的研究任务？此操作不可恢复。')">
+                        <button type="submit" class="btn btn-outline btn-sm" style="color:var(--red);border-color:rgba(239,68,68,0.3);">删除</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p style="color:var(--gray);text-align:center;padding:30px;">暂无研究任务，<a href="{{ url_for('task_create') }}" style="color:var(--blue);">立即创建</a></p>
+    {% endif %}
+</div>
+{% endblock %}

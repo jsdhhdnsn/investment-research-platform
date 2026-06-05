@@ -1,0 +1,46 @@
+{% extends "base.html" %}{% block title %}投研知识库{% endblock %}
+{% block content %}
+<h1 style="font-size:24px;margin-bottom:24px;">📚 投研知识库</h1>
+<div class="card">
+    <div class="card-header">检索历史研报</div>
+    <form method="GET" class="search-box">
+        <input type="text" name="q" class="form-control" placeholder="搜索公司名称或股票代码..." value="{{ query }}" style="max-width:400px;">
+        <button type="submit" class="btn btn-primary">搜索</button>
+    </form>
+    {% if reports %}
+    <table class="table">
+        <thead><tr><th>股票代码</th><th>公司名称</th><th>发布人</th><th>状态</th><th>更新时间</th><th>操作</th></tr></thead>
+        <tbody>
+            {% for report in reports %}
+            <tr>
+                <td style="font-weight:700;color:var(--cyan);">{{ report.stock_code }}</td>
+                <td>{{ report.stock_name }}</td>
+                <td style="color:var(--gray);">研究员 #{{ report.creator_id }}</td>
+                <td><span class="tag tag-green">{{ {'published':'已定稿'}.get(report.status, report.status) }}</span></td>
+                <td style="color:var(--gray);">{{ report.updated_at[:10] }}</td>
+                <td>
+                    <a href="{{ url_for('task_detail', task_id=report.id) }}" class="btn btn-outline btn-sm">查看诊断</a>
+                    {% if report.report_content %}
+                    <a href="{{ url_for('view_report', task_id=report.id) }}" class="btn btn-primary btn-sm">查看研报</a>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p style="text-align:center;padding:40px;color:var(--gray);">
+        {% if query %}未找到匹配"{{ query }}"的研报{% else %}知识库中暂无已定稿研报。完成研究并定稿后会自动归档。{% endif %}
+    </p>
+    {% endif %}
+</div>
+
+<div class="card" style="opacity:0.6;">
+    <div class="card-header">知识库能力</div>
+    <div class="grid grid-3" style="gap:16px;">
+        <div style="text-align:center;padding:16px;"><div style="font-size:24px;">🔍</div><div style="font-size:13px;font-weight:600;color:var(--white);">多维度检索</div><div style="font-size:11px;color:var(--gray);">行业×评级×时间×全文</div></div>
+        <div style="text-align:center;padding:16px;"><div style="font-size:24px;">🔗</div><div style="font-size:13px;font-weight:600;color:var(--white);">串联查看</div><div style="font-size:11px;color:var(--gray);">同标的历史研报时间轴</div></div>
+        <div style="text-align:center;padding:16px;"><div style="font-size:24px;">🔄</div><div style="font-size:13px;font-weight:600;color:var(--white);">结论回溯</div><div style="font-size:11px;color:var(--gray);">6个月后自动偏差分析</div></div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,324 @@
+{% extends "base.html" %}{% block title %}{{ task.stock_name }} - 诊断详情{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+    <div>
+        <h1 style="font-size:24px;">{{ task.stock_name }} <span style="color:var(--cyan);font-size:18px;">{{ task.stock_code }}</span></h1>
+        <span style="color:var(--gray);font-size:13px;">创建于 {{ task.created_at[:16] }} | 状态：
+            <span class="tag tag-blue">已分析</span>
+        </span>
+    </div>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-outline btn-sm">← 返回</a>
+</div>
+
+<div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('diagnosis')">📊 财务诊断</button>
+    <button class="tab-btn" onclick="switchTab('anomaly')">⚠️ 异常检测</button>
+    <button class="tab-btn" onclick="switchTab('scenario')">🔮 情景推演</button>
+    <button class="tab-btn" onclick="switchTab('valuation')">💰 估值与对标</button>
+</div>
+
+<div id="tab-diagnosis" class="tab-content active"><div id="diag-box"><div class="loading">加载中</div></div></div>
+<div id="tab-anomaly" class="tab-content"><div id="anom-box"><div class="loading">加载中</div></div></div>
+<div id="tab-scenario" class="tab-content"><div id="scen-box"><div class="loading">加载中</div></div></div>
+<div id="tab-valuation" class="tab-content"><div id="valu-box"><div class="loading">加载中</div></div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TID = {{ task.id }};
+let diagCache = null, anomCache = null, scenCache = null, valuCache = null;
+let radarChart = null, trendChart = null, gaugeChart = null, scatterChart = null;
+
+async function api(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+}
+
+function fmt(n, d=1) {
+    if (n == null || isNaN(n)) return '-';
+    return Number(n).toFixed(d);
+}
+
+function switchTab(name) {
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+    document.querySelector('.tab-btn[onclick*="'+name+'"]').classList.add('active');
+    document.getElementById('tab-'+name).classList.add('active');
+    setTimeout(() => {
+        if (name==='diagnosis'&&!diagCache) loadDiag();
+        if (name==='anomaly'&&!anomCache) loadAnom();
+        if (name==='scenario'&&!scenCache) loadScen();
+        if (name==='valuation'&&!valuCache) loadValu();
+    }, 50);
+}
+
+// ========== 诊断 ==========
+async function loadDiag() {
+    const box = document.getElementById('diag-box');
+    try {
+        const d = await api('/api/diagnosis/'+TID);
+        diagCache = d;
+
+        let h = '<div class="grid grid-2"><div class="card" style="text-align:center">';
+        h += '<div style="width:160px;height:160px;border-radius:50%;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;border:6px solid '+d.rating_color+'">';
+        h += '<div style="font-size:40px;font-weight:800;color:'+d.rating_color+'">'+d.total_score+'</div>';
+        h += '<div style="font-size:26px;font-weight:800;color:'+d.rating_color+'">'+d.rating+'</div>';
+        h += '<div style="font-size:11px;color:var(--gray)">'+d.rating_name+'</div></div>';
+        h += '<div style="margin-top:8px;color:var(--gray);font-size:11px">行业: '+d.industry+' | '+d.diagnosis_time+'</div></div>';
+        h += '<div class="card"><div class="card-header">五维雷达图</div><div id="rchart" style="width:100%;height:350px"></div></div></div>';
+
+        h += '<div class="grid grid-3" style="gap:14px;margin-top:16px">';
+        for (const [dim, info] of Object.entries(d.dimensions)) {
+            const barColor = info.score>=70?'#10B981':info.score>=50?'#F59E0B':'#EF4444';
+            h += '<div class="card" style="padding:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">';
+            h += '<span style="font-weight:700">'+dim+'</span>';
+            h += '<span style="font-size:20px;font-weight:800;color:var(--blue)">'+info.score+'</span></div>';
+            h += '<div style="height:6px;background:var(--navy);border-radius:3px;overflow:hidden;margin-bottom:10px">';
+            h += '<div style="height:100%;width:'+info.score+'%;background:'+barColor+';border-radius:3px"></div></div>';
+            for (const dd of info.details) {
+                h += '<div style="display:flex;justify-content:space-between;font-size:11px;padding:2px 0">';
+                h += '<span style="color:var(--gray)">'+dd.name+'</span>';
+                h += '<span style="color:var(--lgray)">'+fmt(dd.value)+' <span style="color:var(--blue);font-weight:600">'+dd.score+'分</span></span></div>';
+            }
+            h += '</div>';
+        }
+        h += '</div>';
+        h += '<div class="card" style="margin-top:16px"><div class="card-header">近五年核心指标趋势</div><div id="tchart" style="width:100%;height:420px"></div></div>';
+        box.innerHTML = h;
+
+        setTimeout(() => {
+            renderRadar(d);
+            renderTrend();
+        }, 100);
+    } catch(e) {
+        box.innerHTML = '<div class="alert alert-error">加载失败: '+e.message+'</div>';
+    }
+}
+
+function renderRadar(d) {
+    const el = document.getElementById('rchart');
+    if (!el || el.offsetWidth===0) return;
+    if (radarChart) radarChart.dispose();
+    radarChart = echarts.init(el);
+
+    const names = Object.keys(d.dimensions);
+    const vals = names.map(n=>d.dimensions[n].score);
+    radarChart.setOption({
+        tooltip:{trigger:'item'},
+        legend:{bottom:0,textStyle:{color:'#94A3B8'},data:['目标公司','行业中位数','行业P75']},
+        radar:{center:['50%','48%'],radius:'62%',indicator:names.map(n=>({name:n,max:100})),axisName:{color:'#CBD5E1',fontSize:11},splitArea:{areaStyle:{color:['rgba(59,130,246,0.05)','rgba(59,130,246,0.02)']}}},
+        series:[{type:'radar',data:[
+            {name:'目标公司',value:vals,lineStyle:{color:'#3B82F6',width:2.5},areaStyle:{color:'rgba(59,130,246,0.25)'},itemStyle:{color:'#3B82F6'}},
+            {name:'行业中位数',value:[60,60,60,60,60],lineStyle:{color:'#94A3B8',width:1,type:'dashed'},areaStyle:{color:'rgba(148,163,184,0.04)'},itemStyle:{color:'#94A3B8'}},
+            {name:'行业P75',value:[75,75,75,75,75],lineStyle:{color:'#10B981',width:1,type:'dashed'},areaStyle:{color:'rgba(16,185,129,0.06)'},itemStyle:{color:'#10B981'}}
+        ]}]
+    });
+    window.addEventListener('resize', ()=>radarChart&&radarChart.resize());
+}
+
+function renderTrend() {
+    const el = document.getElementById('tchart');
+    if (!el || el.offsetWidth===0) return;
+    if (trendChart) trendChart.dispose();
+    trendChart = echarts.init(el);
+
+    const yrs = ['2021','2022','2023','2024','2025'];
+    trendChart.setOption({
+        tooltip:{trigger:'axis'}, legend:{textStyle:{color:'#94A3B8'},top:5},
+        grid:{left:'4%',right:'4%',bottom:'3%',top:'50px',containLabel:true},
+        xAxis:{type:'category',data:yrs,axisLabel:{color:'#CBD5E1'}},
+        yAxis:[
+            {type:'value',name:'亿元',nameTextStyle:{color:'#94A3B8'},axisLabel:{color:'#94A3B8'},splitLine:{lineStyle:{color:'#1E3A5F'}}},
+            {type:'value',name:'%',nameTextStyle:{color:'#94A3B8'},axisLabel:{color:'#94A3B8'},splitLine:{show:false}}
+        ],
+        series:[
+            {name:'营收',type:'bar',data:[58.2,65.1,72.8,81.5,88.3],itemStyle:{color:'#3B82F6',borderRadius:[4,4,0,0]},barWidth:'40%'},
+            {name:'净利润',type:'line',data:[8.5,9.2,10.1,8.8,7.2],itemStyle:{color:'#EF4444'},lineStyle:{width:2.5},symbolSize:8},
+            {name:'经营现金流',type:'line',data:[12.1,11.5,9.8,6.2,4.5],itemStyle:{color:'#F59E0B'},lineStyle:{width:2.5},symbolSize:8},
+            {name:'ROE',type:'line',yAxisIndex:1,data:[18.5,17.2,16.8,13.5,10.2],itemStyle:{color:'#10B981'},lineStyle:{width:2.5},symbolSize:8},
+        ]
+    });
+    window.addEventListener('resize', ()=>trendChart&&trendChart.resize());
+}
+
+// ========== 异常检测 ==========
+async function loadAnom() {
+    const box = document.getElementById('anom-box');
+    try {
+        const d = await api('/api/anomalies/'+TID);
+        anomCache = d;
+        const st = d.st_risk;
+
+        let h = '<div class="grid grid-2"><div class="card" style="text-align:center"><div class="card-header">ST风险预测仪表盘</div>';
+        h += '<div id="gchart" style="width:100%;height:280px"></div>';
+        h += '<div style="font-size:16px;font-weight:700;color:'+st.level_color+'">风险概率: '+st.probability+'% — '+st.level_text+'</div>';
+        h += '<div style="margin-top:8px;text-align:left;font-size:12px">';
+        (st.top_factors||[]).forEach(f=>{h+='<div style="padding:2px 0;color:var(--gray)">• '+f.name+' (贡献'+f.weight+'%)</div>';});
+        h += '</div></div>';
+
+        h += '<div class="card"><div class="card-header">六大类异常检测清单</div>';
+        d.anomalies.forEach(a=>{
+            const cls = a.triggered?(a.severity==='red'?'triggered-red':'triggered-orange'):'';
+            h += '<div class="anomaly-item '+cls+'"><div class="anomaly-icon">'+(a.triggered?'⚠️':'✅')+'</div>';
+            h += '<div class="anomaly-info"><div class="anomaly-name">'+a.name;
+            h += ' <span class="tag '+(a.triggered?(a.severity==='red'?'tag-red':'tag-orange'):'tag-gray')+'">'+a.status_text+'</span></div>';
+            h += '<div class="anomaly-desc">'+a.description+'</div>';
+            if (a.triggered) h += '<div class="anomaly-detail">'+a.detail+'</div>';
+            h += '</div></div>';
+        });
+        h += '</div></div>';
+        box.innerHTML = h;
+
+        setTimeout(()=>renderGauge(st), 100);
+    } catch(e) {
+        box.innerHTML = '<div class="alert alert-error">加载失败: '+e.message+'</div>';
+    }
+}
+
+function renderGauge(st) {
+    const el = document.getElementById('gchart');
+    if (!el || el.offsetWidth===0) return;
+    if (gaugeChart) gaugeChart.dispose();
+    gaugeChart = echarts.init(el);
+    gaugeChart.setOption({
+        series:[{type:'gauge',center:['50%','58%'],radius:'80%',startAngle:210,endAngle:-30,min:0,max:100,
+            axisLine:{lineStyle:{width:16,color:[[0.3,'#10B981'],[0.6,'#F59E0B'],[0.8,'#F97316'],[1,'#EF4444']]}},
+            axisTick:{show:false},splitLine:{show:false},axisLabel:{color:'#94A3B8',fontSize:10,distance:18},
+            pointer:{length:'70%',width:6,itemStyle:{color:'#F1F5F9'}},
+            detail:{valueAnimation:true,formatter:'{value}%',fontSize:22,color:'#F1F5F9',offsetCenter:[0,'65%']},
+            data:[{value:st.probability}]}]});
+    window.addEventListener('resize', ()=>gaugeChart&&gaugeChart.resize());
+}
+
+// ========== 情景推演 ==========
+async function loadScen() {
+    const box = document.getElementById('scen-box');
+    try {
+        const d = await api('/api/scenario/'+TID);
+        scenCache = d;
+
+        let h = '<div class="grid grid-3" style="margin-bottom:16px">';
+        for (const k of ['optimistic','base','pessimistic']) {
+            const sc = d[k];
+            if (!sc) continue;
+            const r = sc.result;
+            const isBase = k==='base';
+            h += '<div class="card" style="text-align:center;'+(isBase?'border-color:var(--blue);box-shadow:0 0 15px rgba(59,130,246,0.2)':'')+'">';
+            h += '<div class="card-header" style="justify-content:center">'+sc.name+'</div>';
+            h += '<div style="font-size:11px;color:var(--gray);margin-bottom:10px">营收增速 '+sc.assumptions.revenue_growth+'% | 毛利率 '+sc.assumptions.gross_margin+'%</div>';
+            h += '<table class="table" style="font-size:12px">';
+            h += '<tr><td style="color:var(--gray)">营收</td><td style="font-weight:700">'+fmt(r.income.revenue)+'亿</td></tr>';
+            h += '<tr><td style="color:var(--gray)">净利润</td><td style="font-weight:700;color:'+(r.income.net_profit>0?'var(--green)':'var(--red)')+'">'+fmt(r.income.net_profit)+'亿</td></tr>';
+            h += '<tr><td style="color:var(--gray)">ROE</td><td style="font-weight:700;color:var(--blue)">'+fmt(r.ratios.roe)+'%</td></tr>';
+            h += '<tr><td style="color:var(--gray)">净利率</td><td>'+fmt(r.ratios.net_margin)+'%</td></tr>';
+            h += '<tr><td style="color:var(--gray)">负债率</td><td>'+fmt(r.ratios.debt_ratio)+'%</td></tr>';
+            h += '</table></div>';
+        }
+        h += '</div>';
+
+        h += '<div class="card"><div class="card-header">🎛️ 自定义情景推演（拖拽滑块实时计算）</div>';
+        h += '<div class="grid grid-3" style="gap:12px">';
+        h += '<div class="form-group"><label>营收增速: <b id="sv1" style="color:var(--blue)">10%</b></label><input type="range" id="s1" min="-50" max="100" value="10" oninput="doCustom()" style="width:100%"></div>';
+        h += '<div class="form-group"><label>毛利率: <b id="sv2" style="color:var(--blue)">30%</b></label><input type="range" id="s2" min="5" max="80" value="30" oninput="doCustom()" style="width:100%"></div>';
+        h += '<div class="form-group"><label>费用率: <b id="sv3" style="color:var(--blue)">15%</b></label><input type="range" id="s3" min="2" max="40" value="15" oninput="doCustom()" style="width:100%"></div>';
+        h += '</div><div id="customRes" style="margin-top:16px"></div></div>';
+        box.innerHTML = h;
+    } catch(e) {
+        box.innerHTML = '<div class="alert alert-error">加载失败: '+e.message+'</div>';
+    }
+}
+
+async function doCustom() {
+    const rg = document.getElementById('s1').value;
+    const gm = document.getElementById('s2').value;
+    const sg = document.getElementById('s3').value;
+    document.getElementById('sv1').textContent = rg+'%';
+    document.getElementById('sv2').textContent = gm+'%';
+    document.getElementById('sv3').textContent = sg+'%';
+    try {
+        const d = await api('/api/scenario/'+TID+'?revenue_growth='+rg+'&gross_margin='+gm+'&sg_ratio='+sg);
+        const r = d.single;
+        document.getElementById('customRes').innerHTML =
+            '<div class="grid grid-4" style="gap:12px">'+
+            '<div class="stat-card"><div style="font-size:20px;font-weight:800;color:var(--cyan)">'+fmt(r.income.revenue)+'亿</div><div class="label">推演营收</div></div>'+
+            '<div class="stat-card"><div style="font-size:20px;font-weight:800;color:'+(r.income.net_profit>0?'var(--green)':'var(--red)')+'">'+fmt(r.income.net_profit)+'亿</div><div class="label">推演净利润</div></div>'+
+            '<div class="stat-card"><div style="font-size:20px;font-weight:800;color:var(--blue)">'+fmt(r.ratios.roe)+'%</div><div class="label">推演ROE</div></div>'+
+            '<div class="stat-card"><div style="font-size:20px;font-weight:800;color:var(--orange)">'+fmt(r.ratios.debt_ratio)+'%</div><div class="label">推演负债率</div></div></div>';
+    } catch(e) {}
+}
+
+// ========== 估值对标 ==========
+async function loadValu() {
+    const box = document.getElementById('valu-box');
+    try {
+        const d = await api('/api/valuation/'+TID);
+        valuCache = d;
+
+        let h = '<div class="grid grid-2"><div class="card"><div class="card-header">多模型估值</div>';
+        for (const k of ['pe','pb','ps','graham']) {
+            const v = d.valuation[k];
+            if (!v) continue;
+            const lvlColor = v.level==='低估'?'#10B981':v.level==='高估'?'#EF4444':'#F59E0B';
+            h += '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--navy)">';
+            h += '<span style="font-weight:700">'+v.name+'</span>';
+            if (v.percentile !== undefined) {
+                h += '<span style="color:var(--gray);font-size:12px">分位点 <span style="color:'+lvlColor+';font-weight:700">'+v.percentile+'%</span>';
+                h += ' <span class="tag" style="background:rgba('+(v.level==='低估'?'16,185,129':v.level==='高估'?'239,68,68':'245,158,11')+',0.15);color:'+lvlColor+'">'+v.level+'</span></span>';
+            }
+            h += '<span style="font-weight:700;color:var(--cyan)">合理价: '+fmt(v.fair_value)+'元</span></div>';
+        }
+        h += '</div>';
+
+        h += '<div class="card"><div class="card-header">同业可比公司 TOP5</div><table class="table">';
+        h += '<thead><tr><th>公司</th><th>相似度</th><th>ROE</th><th>毛利率</th><th>净利率</th><th>负债率</th><th>PE</th></tr></thead><tbody>';
+        d.peers.forEach(p=>{
+            h += '<tr><td style="font-weight:600">'+p.name+'</td>';
+            h += '<td><span style="color:var(--blue);font-weight:700">'+p.similarity+'%</span></td>';
+            h += '<td>'+fmt(p.indicators.roe)+'%</td><td>'+fmt(p.indicators.gross_margin)+'%</td>';
+            h += '<td>'+fmt(p.indicators.net_margin)+'%</td><td>'+fmt(p.indicators.debt_ratio)+'%</td>';
+            h += '<td>'+fmt(p.indicators.pe)+'</td></tr>';
+        });
+        h += '</tbody></table></div></div>';
+        h += '<div class="card" style="margin-top:16px"><div class="card-header">估值水位散点图</div><div id="schart" style="width:100%;height:380px"></div></div>';
+        box.innerHTML = h;
+
+        setTimeout(()=>renderScatter(d), 100);
+    } catch(e) {
+        box.innerHTML = '<div class="alert alert-error">加载失败: '+e.message+'</div>';
+    }
+}
+
+function renderScatter(d) {
+    const el = document.getElementById('schart');
+    if (!el || el.offsetWidth===0) return;
+    if (scatterChart) scatterChart.dispose();
+    scatterChart = echarts.init(el);
+
+    const peers = d.peers.map(p=>({value:[p.indicators.pe, p.indicators.roe], name:p.name}));
+    // 从估值数据取当前PE
+    const curPE = (d.valuation.pe && d.valuation.pe.current) ? d.valuation.pe.current : 18;
+    // 从diagCache取ROE
+    let curROE = 18;
+    if (diagCache && diagCache.dimensions && diagCache.dimensions['盈利能力'] && diagCache.dimensions['盈利能力'].details) {
+        const roeDetail = diagCache.dimensions['盈利能力'].details.find(dd=>dd.name.includes('ROE'));
+        if (roeDetail) curROE = roeDetail.value;
+    }
+
+    scatterChart.setOption({
+        tooltip:{formatter:function(p){return (p.name||'')+'<br/>PE: '+p.value[0]+'<br/>ROE: '+p.value[1]+'%';}},
+        grid:{left:'3%',right:'4%',bottom:'3%',containLabel:true},
+        xAxis:{name:'PE',nameTextStyle:{color:'#CBD5E1'},axisLabel:{color:'#94A3B8'},splitLine:{lineStyle:{color:'#1E3A5F'}}},
+        yAxis:{name:'ROE(%)',nameTextStyle:{color:'#CBD5E1'},axisLabel:{color:'#94A3B8'},splitLine:{lineStyle:{color:'#1E3A5F'}}},
+        series:[
+            {type:'scatter',data:peers,symbolSize:12,itemStyle:{color:'#94A3B8',opacity:0.5},name:'同业公司'},
+            {type:'scatter',data:[{value:[curPE,curROE],name:'目标公司'}],symbolSize:22,symbol:'diamond',itemStyle:{color:'#3B82F6',borderColor:'#fff',borderWidth:2},name:'目标公司'}
+        ]
+    });
+    window.addEventListener('resize', ()=>scatterChart&&scatterChart.resize());
+}
+
+// 启动
+setTimeout(()=>loadDiag(), 200);
+</script>
+{% endblock %}

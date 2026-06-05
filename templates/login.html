@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% block title %}登录 - 投研平台{% endblock %}
+{% block fullpage %}
+<style>
+    .login-page {
+        min-height: 100vh; display: flex; align-items: center; justify-content: center;
+        background: linear-gradient(135deg, #080D1A 0%, #0D1525 40%, #111C30 100%);
+    }
+    .login-card {
+        background: var(--card); border-radius: 16px; padding: 48px 40px;
+        border: 1px solid var(--navy); width: 400px; box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    }
+    .login-card h1 { text-align: center; font-size: 24px; margin-bottom: 8px; color: var(--white); }
+    .login-card .subtitle { text-align: center; color: var(--gray); font-size: 13px; margin-bottom: 32px; }
+    .login-card .btn { width: 100%; justify-content: center; padding: 12px; font-size: 15px; margin-top: 8px; }
+    .test-accounts {
+        margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--navy);
+        font-size: 12px; color: var(--gray); line-height: 1.8;
+    }
+    .test-accounts strong { color: var(--cyan); }
+</style>
+<div class="login-page">
+    <div class="login-card">
+        <h1>📊 上市公司投研一体化智能平台</h1>
+        <p class="subtitle">Research Intelligence Platform</p>
+        {% if error %}
+        <div class="alert alert-error">{{ error }}</div>
+        {% endif %}
+        <form method="POST">
+            <div class="form-group">
+                <label>用户名</label>
+                <input type="text" name="username" class="form-control" placeholder="请输入用户名" required autofocus>
+            </div>
+            <div class="form-group">
+                <label>密码</label>
+                <input type="password" name="password" class="form-control" placeholder="请输入密码" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg">登 录</button>
+        </form>
+        <div class="test-accounts">
+            <strong>测试账号：</strong><br>
+            研究员：researcher1 / 123456<br>
+            审核人：reviewer1 / 123456<br>
+            管理员：admin1 / 123456
+        </div>
+    </div>
+</div>
+{% endblock %}
